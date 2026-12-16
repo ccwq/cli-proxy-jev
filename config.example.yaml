@@ -5,6 +5,9 @@ access:
     - "replace-with-client-key"
 
 cli-proxy-jev:
+  # 可选。IPv4 监听地址。命令行 --host/-H 会覆盖这里的值；
+  # 两者都不给时默认监听 0.0.0.0（所有 IPv4 网口）。
+  host: 127.0.0.1
   port: 16231
   url: /v1/systemone
   retrytimes: 0
@@ -16,8 +19,9 @@ cli-proxy-jev:
       base_url: https://api.zleap.com
       # 使用上游签发的 key，不要复用客户端 key。
       api_key: "replace-with-upstream-key"
-      # 必填。改成你自己的 HTTP(S) 代理地址，服务不会自动改为直连。
-      proxy_url: http://proxy.example.invalid:8080
+      # 可选。HTTP(S) 代理地址，不填则直连上游（并忽略环境里的代理设置）。
+      # 填了就只走这个代理，代理失败不会自动回退直连；空值、null 或非法地址会被拒绝。
+      # proxy_url: http://proxy.example.invalid:8080
       model-maps:
         - from: jev-latest
           to: Zev-1

@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/ccwq/cli-proxy-jev/internal/gateway"
@@ -19,13 +18,13 @@ func main() {
 	flag.StringVar(&configPath, "config", "", "path to the YAML configuration file")
 	flag.StringVar(&configPath, "c", "", "shorthand for --config")
 	var host string
-	flag.StringVar(&host, "host", "0.0.0.0", "IPv4 bind address")
-	flag.StringVar(&host, "H", "0.0.0.0", "shorthand for --host")
+	flag.StringVar(&host, "host", "", "override the configured IPv4 bind address")
+	flag.StringVar(&host, "H", "", "shorthand for --host")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), `Usage: cli-proxy-jev (--config | -c) <path> [(--host | -H) <IPv4 address>]
 
   --config, -c  Path to an existing CPA configuration or a standalone YAML file.
-  --host, -H    IPv4 bind address (default: 0.0.0.0).
+  --host, -H    Override the YAML host (default if unset: 0.0.0.0).
   --help, -h    Show this help.`)
 	}
 	flag.Parse()
@@ -37,15 +36,21 @@ func main() {
 	if err != nil {
 		log.Fatal("invalid configuration path")
 	}
-	handler, port, err := gateway.NewHandler(path)
+	handler, listen, err := gateway.NewHandler(path)
 	if err != nil {
 		log.Fatal(err)
 	}
-	ip := net.ParseIP(host)
-	if ip == nil || ip.To4() == nil {
-		log.Fatal("--host (or -H) must be an IPv4 address")
+	var hostOverride *string
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "host" || f.Name == "H" {
+			hostOverride = &host
+		}
+	})
+	address, err := listen.Address(hostOverride)
+	if err != nil {
+		log.Fatal(err)
 	}
-	listener, err := net.Listen("tcp4", net.JoinHostPort(ip.To4().String(), strconv.Itoa(port)))
+	listener, err := net.Listen("tcp4", address)
 	if err != nil {
 		log.Fatalf("could not open gateway listener: %v", err)
 	}

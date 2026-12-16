@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"io"
+	"net/netip"
 	"net/url"
 	"os"
 	"sort"
@@ -31,6 +32,7 @@ type upstream struct {
 }
 
 type config struct {
+	host       string
 	port       int
 	path       string
 	keys       []string
@@ -73,7 +75,14 @@ func parseConfig(data []byte) (config, error) {
 	if !sequence(keys) || !sequence(list) || !okPort || port < 1 || port > 65535 || route == "" {
 		return config{}, errConfig
 	}
-	cfg := config{port: port, path: route}
+	cfg := config{host: "0.0.0.0", port: port, path: route}
+	if node := field(server, "host"); node != nil {
+		ip, err := netip.ParseAddr(text(node))
+		if err != nil || !ip.Is4() {
+			return config{}, errConfig
+		}
+		cfg.host = ip.String()
+	}
 	if node := field(server, "retrytimes"); node != nil {
 		times, ok := integer(node)
 		if !ok || times < 0 || times > maxRetryTimes {
@@ -115,11 +124,16 @@ func parseConfig(data []byte) (config, error) {
 func parseUpstream(item *yaml.Node, keys []string) (upstream, error) {
 	priority, okPriority := integer(field(item, "priority"))
 	base := rootURL(text(field(item, "base_url")))
-	proxy := rootURL(text(field(item, "proxy_url")))
+	var proxy *url.URL
+	if node := field(item, "proxy_url"); node != nil {
+		proxy = rootURL(text(node))
+		if proxy == nil || (proxy.Scheme != "http" && proxy.Scheme != "https") {
+			return upstream{}, errConfig
+		}
+	}
 	apiKey := strings.TrimSpace(text(field(item, "api_key")))
 	mappings := field(item, "model-maps")
-	if !okPriority || base == nil || base.Scheme != "https" || proxy == nil ||
-		(proxy.Scheme != "http" && proxy.Scheme != "https") || !validKey(apiKey) ||
+	if !okPriority || base == nil || base.Scheme != "https" || !validKey(apiKey) ||
 		!sequence(mappings) || len(mappings.Content) == 0 {
 		return upstream{}, errConfig
 	}

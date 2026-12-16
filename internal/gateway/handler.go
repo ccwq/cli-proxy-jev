@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -20,21 +21,39 @@ const (
 	upstreamTimeout  = 30 * time.Second
 )
 
-// NewHandler loads the startup port and path from the CPA configuration.
-func NewHandler(configPath string) (http.Handler, int, error) {
+// ListenConfig holds the bind address from the startup configuration.
+type ListenConfig struct {
+	host string
+	port int
+}
+
+func (c ListenConfig) Address(hostOverride *string) (string, error) {
+	host := c.host
+	if hostOverride != nil {
+		host = *hostOverride
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil || !ip.Is4() {
+		return "", errors.New("--host (or -H) must be an IPv4 address")
+	}
+	return net.JoinHostPort(ip.String(), strconv.Itoa(c.port)), nil
+}
+
+// NewHandler loads the startup listener and route from the CPA configuration.
+func NewHandler(configPath string) (http.Handler, ListenConfig, error) {
 	if !filepath.IsAbs(configPath) {
-		return nil, 0, errConfig
+		return nil, ListenConfig{}, errConfig
 	}
 	cfg, err := loadConfig(configPath)
 	if err != nil {
-		return nil, 0, err
+		return nil, ListenConfig{}, err
 	}
 	return &handler{
 		path:       cfg.path,
 		readConfig: func() (config, error) { return loadConfig(configPath) },
 		transport:  http.DefaultTransport.(*http.Transport).Clone(),
 		timeout:    upstreamTimeout,
-	}, cfg.port, nil
+	}, ListenConfig{host: cfg.host, port: cfg.port}, nil
 }
 
 type handler struct {
@@ -159,7 +178,7 @@ func (h *handler) forward(w http.ResponseWriter, r *http.Request, candidates []u
 	}
 }
 
-var errProxyDial = errors.New("could not connect to proxy before submitting decision")
+var errBeforeConnect = errors.New("TCP connection failed before submitting decision")
 
 func (h *handler) attempt(ctx context.Context, selected upstream, payload []byte) attemptResult {
 	// Wrap the reader to leave GetBody nil. Do not copy client headers.
@@ -172,8 +191,11 @@ func (h *handler) attempt(ctx context.Context, selected upstream, payload []byte
 	req.Header.Set("Authorization", "Bearer "+selected.apiKey)
 
 	transport := h.transport.Clone()
-	transport.Proxy = http.ProxyURL(selected.proxy)
-	// Only tag errors from dialing the configured proxy, not errors from a live connection.
+	transport.Proxy = nil // A direct upstream must not inherit environment proxies.
+	if selected.proxy != nil {
+		transport.Proxy = http.ProxyURL(selected.proxy)
+	}
+	// Only tag TCP dial failures, not TLS or errors on a live connection.
 	dial := transport.DialContext
 	if dial == nil {
 		dial = (&net.Dialer{}).DialContext
@@ -181,8 +203,9 @@ func (h *handler) attempt(ctx context.Context, selected upstream, payload []byte
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := dial(ctx, network, address)
 		var netErr net.Error
-		if err != nil && ctx.Err() == nil && !(errors.As(err, &netErr) && netErr.Timeout()) {
-			return nil, errProxyDial
+		if conn == nil && err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) &&
+			!errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &netErr) && netErr.Timeout()) {
+			return nil, errBeforeConnect
 		}
 		return conn, err
 	}
@@ -196,7 +219,7 @@ func (h *handler) attempt(ctx context.Context, selected upstream, payload []byte
 	resp, err := client.Do(req)
 	if err != nil {
 		result := upstreamError(ctx, err)
-		result.retry = ctx.Err() == nil && errors.Is(err, errProxyDial)
+		result.retry = ctx.Err() == nil && errors.Is(err, errBeforeConnect)
 		return result
 	}
 	defer resp.Body.Close()

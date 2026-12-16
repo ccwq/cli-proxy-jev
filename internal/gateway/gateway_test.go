@@ -91,9 +91,9 @@ func TestDecisionRoutingAndAuthorization(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "synthetic.yaml")
 	setKeys := func(keys string) { writeFixture(t, path, fixture(origin.URL, proxy.URL, keys)) }
 	setKeys("[client-a, client-b]")
-	h, port, err := NewHandler(path)
-	if err != nil || port != 16231 {
-		t.Fatalf("port=%d, error=%v", port, err)
+	h, listen, err := NewHandler(path)
+	if err != nil || listen.port != 16231 {
+		t.Fatalf("port=%d, error=%v", listen.port, err)
 	}
 	trustFixture(h.(*handler), origin)
 	for _, key := range []string{"client-a", "client-b"} {
@@ -167,9 +167,9 @@ func TestRecheckAuthorizationAndKeepStartupRoute(t *testing.T) {
 	if w := call(h, "POST", "/local/new", strings.NewReader(decision), "client-b"); w.Code != 404 {
 		t.Fatalf("new route status=%d before restart", w.Code)
 	}
-	fresh, port, err := NewHandler(path)
-	if err != nil || port != 16232 || fresh.(*handler).path != "/local/new" {
-		t.Fatalf("unexpected startup config, port=%d error=%v", port, err)
+	fresh, listen, err := NewHandler(path)
+	if err != nil || listen.port != 16232 || fresh.(*handler).path != "/local/new" {
+		t.Fatalf("unexpected startup config, port=%d error=%v", listen.port, err)
 	}
 }
 
@@ -245,7 +245,7 @@ func TestStrictConfig(t *testing.T) {
 		strings.Replace(base, "port: 16231", `port: "16231"`, 1),
 		strings.Replace(base, "url: local/decide", "url: local/../decide", 1),
 		strings.ReplaceAll(base, "https://example.invalid", "https://example.invalid/v1"),
-		strings.ReplaceAll(base, "proxy_url:", "other:"),
+		strings.ReplaceAll(base, `http://127.0.0.1:1`, `socks5://127.0.0.1:1`),
 		strings.Replace(base, "[client-a]", "[upstream-test]", 1),
 		strings.ReplaceAll(base, "{from: 'Zev-1', to: jev-latest}", "{from: 'Zev-1', to: jev-latest, to: other}"),
 		strings.ReplaceAll(base, "{from: 'Zev-1', to: jev-latest}", "{from: 'Zev-1', to: jev-latest}\n        - {from: 'Zev-1', to: other}"),
