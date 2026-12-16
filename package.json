@@ -1,0 +1,17 @@
+{
+  "name": "cli-proxy-jev",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "help": "node -e \"for (const [name, description] of Object.entries(require('./package.json').ntl.descriptions)) console.log('npm run ' + name + ': ' + description)\"",
+    "build": "go build -trimpath -o dist/cli-proxy-jev-local.exe ./cmd/cli-proxy-jev",
+    "dev": "go run ./cmd/cli-proxy-jev -config ./config.yaml -host 127.0.0.1"
+  },
+  "ntl": {
+    "descriptions": {
+      "help": "列出 npm 命令及用途。",
+      "build": "构建 Windows EXE 到 dist/cli-proxy-jev-local.exe，不覆盖现有发布产物。",
+      "dev": "用源码启动 Jev 服务，读取当前目录的 config.yaml，仅监听本机回环地址。"
+    }
+  }
+}

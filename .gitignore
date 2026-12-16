@@ -1,0 +1,7 @@
+/config.yaml
+/config.local.yaml
+/.env
+/.env.*
+/dist/
+/cli-proxy-jev
+*.exe

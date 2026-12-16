@@ -1,0 +1,108 @@
+# cli-proxy-jev
+
+独立 Go 服务。它不是 CPA 插件，也不依赖 CPA 进程处理请求。它从 `-config` 指定的文件读取 `access.api-keys` 验证客户端 key，并用 `cpa-jev-server` 段选择上游。
+
+## 配置
+
+- **独立使用**：从 [`config.example.yaml`](config.example.yaml) 复制一份 `config.yaml`。替换客户端 key、上游 key 和代理地址。不需要运行 CPA。
+- **复用已有 CPA 配置**：在现有配置中保留 `access.api-keys`，并添加示例中的 `cpa-jev-server` 段。启动时用 `-config` 指向该配置。不需要复制真实凭证到示例文件。
+
+> [!IMPORTANT]
+> 不要提交包含真实凭证的 `config.yaml`。仓库只公开带占位值的 `config.example.yaml`。
+
+- `url` 设定入站 POST 路径。服务会补开头的 `/`。上游路径固定为 `/v1/systemone`。`base_url` 只填 HTTPS 根地址。
+- `model-maps` 从客户端模型 `from` 映射到上游模型 `to`。精确匹配，未配置的模型返回 `400`。启用项必须声明同一个 `from` 才能成为候选。优先级数值越大越先；同值按配置顺序。每次切换使用新候选的 `to`、地址、代理和凭证。
+- `retrytimes` 是每个候选首次请求之外的重试次数，取 `0–10`，省略时为 `0`。明确的上游 `429` 或代理连接前的非超时拨号失败才可重试。当前候选用完次数后，才切到下一候选。`0` 表示不在同一候选重试，仍可切换。没有同别名的第二个候选就不能切换。
+- 同一候选收到 `429` 时遵守 `Retry-After`；未提供时等待 `250ms`。整条决策共享 `30s` 上游预算。超时、断连、其他 `4xx`、`5xx`、重定向及响应体错误均停止，不重发。每个启用的上游必须指定 HTTP(S) `proxy_url`，失败不直连。上游只收到自己的 Bearer，不收到客户端 key。成功时保留上游返回的 `model` 和 `answers`。
+- 端口、入站路径在启动时确定。普通 key 与上游设置在请求时重读。已经发出的决策不会因撤销 key 而撤回。
+
+## 下载与启动
+
+从 [GitHub Releases](https://github.com/ccwq/cli-proxy-jev/releases) 下载与你的系统匹配的包。目前的发布目标为 Windows amd64 和 Linux amd64。将 `SHA256SUMS` 下载到同一目录。
+
+**Windows（PowerShell）：**
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\cli-proxy-jev-windows-amd64.zip
+```
+
+确认输出的哈希与 `SHA256SUMS` 中 ZIP 文件对应的值一致，再执行：
+
+```powershell
+Expand-Archive .\cli-proxy-jev-windows-amd64.zip -DestinationPath .\jev
+Set-Location .\jev
+Copy-Item .\config.example.yaml .\config.yaml
+# 编辑 config.yaml，填入自己的 key 和代理地址，再启动。
+.\cli-proxy-jev.exe -config .\config.yaml -host 127.0.0.1
+```
+
+**Linux（Bash）：**
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+mkdir jev
+tar -xzf cli-proxy-jev-linux-amd64.tar.gz -C jev
+cd jev
+cp config.example.yaml config.yaml
+# 编辑 config.yaml，填入自己的 key 和代理地址，再启动。
+./cli-proxy-jev -config ./config.yaml -host 127.0.0.1
+```
+
+> [!WARNING]
+> 本机使用时，请显式指定 `-host 127.0.0.1`。省略 `-host` 会监听所有 IPv4 网口。
+> 服务只提供 HTTP。远程访问时，请用 TLS 反向代理或可信加密网络保护客户端 key。
+
+## 从源码构建
+
+在仓库根目录使用 Go 1.23 或更新版本。构建后按上节配置并启动。
+
+```powershell
+go build -trimpath -o cli-proxy-jev.exe ./cmd/cli-proxy-jev
+```
+
+```bash
+go build -trimpath -o cli-proxy-jev ./cmd/cli-proxy-jev
+```
+
+如果安装了 Node.js，也可以用 `npm run help` 查看命令。`npm run dev` 从源码启动，读取仓库根目录的 `config.yaml` 并绑定回环地址。如果复用现有 CPA 配置，请用 Go 或二进制启动，并通过 `-config` 指定文件路径。
+
+## 测试调用
+
+服务显示监听地址后，在同机 Bash 中使用 `$key`。该变量必须是 `access.api-keys` 中的一个客户端 key：
+
+```bash
+(
+  : "${key:?请先设置普通 CPA key}"
+  curl --silent --show-error --fail-with-body \
+    --noproxy 127.0.0.1 --connect-timeout 5 --max-time 45 \
+    --write-out '\nHTTP %{http_code}\n' \
+    -H "Authorization: Bearer $key" -H 'Content-Type: application/json' \
+    --data-binary @- 'http://127.0.0.1:16231/v1/systemone' <<'JSON'
+{"model":"jev-latest","state":"订单已付款，但尚未发货。","questions":{"shipped":{"type":"noul","instructions":"订单是否已经发货？"}}}
+JSON
+)
+```
+
+通过条件：`HTTP 200`，且 `answers.shipped.noul` 是 `0–1` 的数值。此请求使用 `jev-latest`，示例配置将它改写为 Zleap 的 `Zev-1`。最终限流返回 `429`，其他上游拒绝返回 `502`，上游超时返回 `504`。
+
+## 验证与发布
+
+在仓库根目录运行：
+
+```bash
+go test -count=1 -timeout=30s ./...
+go vet ./...
+```
+
+测试使用本地模拟上游，不需要真实 key。分支提交和 Pull Request 触发 Windows、Linux 检查；推送 `v0.1.0` 格式的标签时，检查通过后才构建并发布两个下载包。
+
+本地预打包需要 Bash、`zip` 和 `tar`。以下命令只写入 `dist/`，不发布：
+
+```bash
+bash scripts/package-release.sh windows-amd64
+bash scripts/package-release.sh linux-amd64
+```
+
+## 来源
+
+独立网关和 System One 协议校验参考 [hzq001/cpa-plugin-jev](https://github.com/hzq001/cpa-plugin-jev)。原作者署名和许可条款见 [`LICENSE`](LICENSE)。

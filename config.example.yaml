@@ -1,0 +1,22 @@
+access:
+  api-keys:
+    # 客户端请求本服务时使用。复制示例后替换为自己的 key。
+    - "replace-with-client-key"
+
+cpa-jev-server:
+  port: 16231
+  url: /v1/systemone
+  retrytimes: 0
+  jev-list:
+    - name: zleap
+      enabled: true
+      priority: 100
+      # 只填 HTTPS 根地址。服务会附加 /v1/systemone。
+      base_url: https://api.zleap.com
+      # 使用上游签发的 key，不要复用客户端 key。
+      api_key: "replace-with-upstream-key"
+      # 必填。改成你自己的 HTTP(S) 代理地址，服务不会自动改为直连。
+      proxy_url: http://proxy.example.invalid:8080
+      model-maps:
+        - from: jev-latest
+          to: Zev-1
