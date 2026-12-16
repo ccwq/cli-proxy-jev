@@ -1,11 +1,24 @@
 # cli-proxy-jev
 
-独立 Go 服务。它不是 CPA 插件，也不依赖 CPA 进程处理请求。它从 `-config` 指定的文件读取 `access.api-keys` 验证客户端 key，并用 `cpa-jev-server` 段选择上游。
+**已有 CLIProxyAPI（CPA）？可以共用同一份配置和已有的客户端 token，无需重新发 key。** `cli-proxy-jev` 是独立 Go 服务，为 System One 提供 HTTP 入口。它直接读取 CPA 配置文件，不经过 CPA 进程，也不需要安装插件。
 
-## 配置
+## 复用 CPA 配置和客户端 token
 
-- **独立使用**：从 [`config.example.yaml`](config.example.yaml) 复制一份 `config.yaml`。替换客户端 key、上游 key 和代理地址。不需要运行 CPA。
-- **复用已有 CPA 配置**：在现有配置中保留 `access.api-keys`，并添加示例中的 `cpa-jev-server` 段。启动时用 `-config` 指向该配置。不需要复制真实凭证到示例文件。
+1. 保留现有 CPA `config.yaml` 中的 `access.api-keys`。把 [`config.example.yaml`](config.example.yaml) 里的 `cpa-jev-server` 段加到同一文件的根级。已有该段时，修改原段，不要重复添加。
+2. 在 `cpa-jev-server` 段填入自己的上游 key 和 HTTP(S) 代理。监听端口必须与 CPA 的端口不同。
+3. 启动时用 `--config` 或 `-c` 指向**同一份 CPA 配置**：
+
+   ```bash
+   ./cli-proxy-jev --config /path/to/cpa/config.yaml --host 127.0.0.1
+   ```
+
+4. 请求 Jev 的 `/v1/systemone` 时，沿用 CPA 普通客户端 token：`Authorization: Bearer <CPA 客户端 token>`。只换服务地址，不换 token。
+
+服务只使用 `access.api-keys` 和 `cpa-jev-server` 两段，不接受 CPA 管理密钥作为客户端 token。每次请求都会重读配置；新增或撤销客户端 token 无需重启。上游请求使用单独配置的 key，不转发客户端 token。
+
+## 独立配置
+
+没有 CPA 也可以使用。复制 [`config.example.yaml`](config.example.yaml) 为 `config.yaml`，填入自己的客户端 token、上游 key 和代理地址。
 
 > [!IMPORTANT]
 > 不要提交包含真实凭证的 `config.yaml`。仓库只公开带占位值的 `config.example.yaml`。
@@ -17,6 +30,12 @@
 - 端口、入站路径在启动时确定。普通 key 与上游设置在请求时重读。已经发出的决策不会因撤销 key 而撤回。
 
 ## 下载与启动
+
+| 短选项 | 长选项 | 用途 |
+| --- | --- | --- |
+| `-c` | `--config` | 指定 CPA 或独立 YAML 配置。 |
+| `-H` | `--host` | 指定 IPv4 监听地址。 |
+| `-h` | `--help` | 显示帮助。 |
 
 从 [GitHub Releases](https://github.com/ccwq/cli-proxy-jev/releases) 下载与你的系统匹配的包。目前的发布目标为 Windows amd64 和 Linux amd64。将 `SHA256SUMS` 下载到同一目录。
 
@@ -33,7 +52,7 @@ Expand-Archive .\cli-proxy-jev-windows-amd64.zip -DestinationPath .\jev
 Set-Location .\jev
 Copy-Item .\config.example.yaml .\config.yaml
 # 编辑 config.yaml，填入自己的 key 和代理地址，再启动。
-.\cli-proxy-jev.exe -config .\config.yaml -host 127.0.0.1
+.\cli-proxy-jev.exe --config .\config.yaml --host 127.0.0.1
 ```
 
 **Linux（Bash）：**
@@ -45,11 +64,11 @@ tar -xzf cli-proxy-jev-linux-amd64.tar.gz -C jev
 cd jev
 cp config.example.yaml config.yaml
 # 编辑 config.yaml，填入自己的 key 和代理地址，再启动。
-./cli-proxy-jev -config ./config.yaml -host 127.0.0.1
+./cli-proxy-jev --config ./config.yaml --host 127.0.0.1
 ```
 
 > [!WARNING]
-> 本机使用时，请显式指定 `-host 127.0.0.1`。省略 `-host` 会监听所有 IPv4 网口。
+> 本机使用时，请显式指定 `--host 127.0.0.1`。省略 `--host` 会监听所有 IPv4 网口。
 > 服务只提供 HTTP。远程访问时，请用 TLS 反向代理或可信加密网络保护客户端 key。
 
 ## 从源码构建
@@ -64,7 +83,7 @@ go build -trimpath -o cli-proxy-jev.exe ./cmd/cli-proxy-jev
 go build -trimpath -o cli-proxy-jev ./cmd/cli-proxy-jev
 ```
 
-如果安装了 Node.js，也可以用 `npm run help` 查看命令。`npm run dev` 从源码启动，读取仓库根目录的 `config.yaml` 并绑定回环地址。如果复用现有 CPA 配置，请用 Go 或二进制启动，并通过 `-config` 指定文件路径。
+如果安装了 Node.js，可以用 `npm run help` 查看命令。`npm run dev` 从源码启动，读取仓库根目录的 `config.yaml` 并绑定回环地址。要读取其他位置的 CPA 配置，请直接运行二进制，并用 `--config` 或 `-c` 指定路径。
 
 ## 测试调用
 

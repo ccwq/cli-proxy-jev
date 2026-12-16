@@ -5,7 +5,7 @@
   "scripts": {
     "help": "node -e \"for (const [name, description] of Object.entries(require('./package.json').ntl.descriptions)) console.log('npm run ' + name + ': ' + description)\"",
     "build": "go build -trimpath -o dist/cli-proxy-jev-local.exe ./cmd/cli-proxy-jev",
-    "dev": "go run ./cmd/cli-proxy-jev -config ./config.yaml -host 127.0.0.1"
+    "dev": "go run ./cmd/cli-proxy-jev --config ./config.yaml --host 127.0.0.1"
   },
   "ntl": {
     "descriptions": {

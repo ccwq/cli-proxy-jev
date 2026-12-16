@@ -1,6 +1,7 @@
+# 复用 CPA 时，保留 CPA 现有的 access.api-keys，只合并下方 cpa-jev-server 段。
 access:
   api-keys:
-    # 客户端请求本服务时使用。复制示例后替换为自己的 key。
+    # 独立运行时使用自己的客户端 token。
     - "replace-with-client-key"
 
 cpa-jev-server:
