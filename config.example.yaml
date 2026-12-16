@@ -1,4 +1,6 @@
-# 复用 CPA 时，保留 CPA 现有的 access.api-keys，只合并下方 cli-proxy-jev 段。
+# 复用 CPA 时，保留 CPA 现有的 access.api-keys。
+# 要单独维护 Jev 配置，只复制下方 cli-proxy-jev 段到 jev.yaml，
+# 再用 -c config.yaml -c jev.yaml 启动。后文件里的 access.api-keys 会整表替换。
 access:
   api-keys:
     # 独立运行时使用自己的客户端 token。

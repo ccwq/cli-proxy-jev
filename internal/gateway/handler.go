@@ -40,17 +40,28 @@ func (c ListenConfig) Address(hostOverride *string) (string, error) {
 }
 
 // NewHandler loads the startup listener and route from the CPA configuration.
-func NewHandler(configPath string) (http.Handler, ListenConfig, error) {
-	if !filepath.IsAbs(configPath) {
+//
+// configPaths are read and merged in the given order; later files override earlier ones.
+// The listener and route stay fixed for the lifetime of the process, while every request
+// re-reads and re-merges all files.
+func NewHandler(configPaths ...string) (http.Handler, ListenConfig, error) {
+	if len(configPaths) == 0 || len(configPaths) > maxConfigFiles {
 		return nil, ListenConfig{}, errConfig
 	}
-	cfg, err := loadConfig(configPath)
+	paths := make([]string, 0, len(configPaths))
+	for _, configPath := range configPaths {
+		if !filepath.IsAbs(configPath) {
+			return nil, ListenConfig{}, errConfig
+		}
+		paths = append(paths, configPath)
+	}
+	cfg, err := loadConfig(paths)
 	if err != nil {
 		return nil, ListenConfig{}, err
 	}
 	return &handler{
 		path:       cfg.path,
-		readConfig: func() (config, error) { return loadConfig(configPath) },
+		readConfig: func() (config, error) { return loadConfig(paths) },
 		transport:  http.DefaultTransport.(*http.Transport).Clone(),
 		timeout:    upstreamTimeout,
 	}, ListenConfig{host: cfg.host, port: cfg.port}, nil

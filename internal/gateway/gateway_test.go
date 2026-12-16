@@ -303,30 +303,13 @@ func TestStrictConfig(t *testing.T) {
 // 当：服务读取示例并查找 jev-latest 的候选上游。
 // 那么：配置可加载，且该别名映射到 Zev-1。
 func TestExampleConfig(t *testing.T) {
-	cfg, err := loadConfig(filepath.Join("..", "..", "config.example.yaml"))
+	cfg, err := loadConfig([]string{filepath.Join("..", "..", "config.example.yaml")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	candidates := cfg.candidates("jev-latest")
 	if cfg.port != 16231 || cfg.path != upstreamPath || len(candidates) != 1 || candidates[0].models["jev-latest"] != "Zev-1" {
 		t.Fatal("unexpected example route or model mapping")
-	}
-}
-
-// 给定：配置使用旧段名，或同时声明新旧两个段。
-// 当：读取配置并检查 CPA 客户端 token。
-// 那么：只用旧段名时兼容；同时声明时拒绝，避免选错上游。
-func TestLegacyConfigSection(t *testing.T) {
-	current := fixture("https://example.invalid", "http://127.0.0.1:1", "[client-a]")
-	legacy := strings.Replace(current, "\ncli-proxy-jev:", "\ncpa-jev-server:", 1)
-	cfg, err := parseConfig([]byte(legacy))
-	if err != nil || cfg.port != 16231 || !cfg.allows("client-a") {
-		t.Fatal("valid legacy section rejected")
-	}
-	for _, text := range []string{current + "cpa-jev-server: null\n", legacy + "cli-proxy-jev: null\n"} {
-		if _, err := parseConfig([]byte(text)); err != errConfig {
-			t.Fatal("expected conflicting sections to be rejected")
-		}
 	}
 }
 

@@ -17,7 +17,20 @@
 客户端鉴权只读取 `access.api-keys`，不读取 CPA 管理密钥。每次请求都会重读配置；新增或撤销客户端 token 无需重启。上游请求使用 `cli-proxy-jev.jev-list` 中单独配置的 `api_key`，不转发客户端 token。
 
 > [!NOTE]
-> `v0.1.2` 起，示例使用 `cli-proxy-jev`。新版仍接受旧的 `cpa-jev-server` 段，但同一文件只能保留一个段名。如果还要用 `v0.1.1` 或更早的版本读取同一份配置，请暂时保留旧段名。
+> `v0.2.0` 起只读取 `cli-proxy-jev` 段。旧的 `cpa-jev-server` 段不会生效；升级前请改用新段名。
+
+### 分开维护 CPA 和 Jev 配置
+
+可以让 CPA 继续读取自己的 `config.yaml`，把 [`config.example.yaml`](config.example.yaml) 里的 `cli-proxy-jev` 段单独放进 `jev.yaml`。这样 Jev 复用 CPA 的客户端 token，不需要把上游凭证写进 CPA 配置。
+
+```bash
+./cli-proxy-jev -c /path/to/cpa/config.yaml -c ./jev.yaml
+```
+
+- `-c` 和 `--config` 可以混用，总共传一到两次。后面的文件优先。
+- 映射按字段递归合并。后文件只写 `cli-proxy-jev.host` 时，前文件的 `port` 和 `jev-list` 保留。省略字段会继承原值，`null` 不表示删除。
+- 列表整表替换。后文件写了 `access.api-keys` 或 `jev-list` 时，前文件对应的列表不会保留或追加。
+- 两份文件都必须可读，且各自包含一个有效的 YAML 文档。服务在合并后校验必填字段。文件失效或合并结果不合法时，启动失败；运行中需要读取配置的请求返回 `503`，不沿用旧值。
 
 ## 独立配置
 
@@ -38,7 +51,7 @@
 
 | 短选项 | 长选项 | 用途 |
 | --- | --- | --- |
-| `-c` | `--config` | 指定 CPA 或独立 YAML 配置。 |
+| `-c` | `--config` | 指定 YAML 配置。传两次时，后面的文件覆盖前面的同名字段。 |
 | `-H` | `--host` | 覆盖 YAML 里的 IPv4 监听地址。两处都省略时为 `0.0.0.0`。 |
 | `-h` | `--help` | 显示帮助。 |
 
