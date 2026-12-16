@@ -4,17 +4,20 @@
 
 ## 复用 CPA 配置和客户端 token
 
-1. 保留现有 CPA `config.yaml` 中的 `access.api-keys`。把 [`config.example.yaml`](config.example.yaml) 里的 `cpa-jev-server` 段加到同一文件的根级。已有该段时，修改原段，不要重复添加。
-2. 在 `cpa-jev-server` 段填入自己的上游 key 和 HTTP(S) 代理。监听端口必须与 CPA 的端口不同。
+1. 保留现有 CPA `config.yaml` 中的 `access.api-keys`。如果还没有 Jev 配置，把 [`config.example.yaml`](config.example.yaml) 里的 `cli-proxy-jev` 段加到同一文件的根级。如果已有旧的 `cpa-jev-server` 段，只改段名，不要再加一段。
+2. 在 `cli-proxy-jev` 段填入自己的上游 key 和 HTTP(S) 代理。监听端口必须与 CPA 的端口不同。
 3. 启动时用 `--config` 或 `-c` 指向**同一份 CPA 配置**：
 
    ```bash
    ./cli-proxy-jev --config /path/to/cpa/config.yaml --host 127.0.0.1
    ```
 
-4. 请求 Jev 的 `/v1/systemone` 时，沿用 CPA 普通客户端 token：`Authorization: Bearer <CPA 客户端 token>`。只换服务地址，不换 token。
+4. 向 Jev 的监听地址发送 `POST /v1/systemone`（示例路径）。请求头沿用 `Authorization: Bearer <CPA 客户端 token>`。
 
-服务只使用 `access.api-keys` 和 `cpa-jev-server` 两段，不接受 CPA 管理密钥作为客户端 token。每次请求都会重读配置；新增或撤销客户端 token 无需重启。上游请求使用单独配置的 key，不转发客户端 token。
+客户端鉴权只读取 `access.api-keys`，不读取 CPA 管理密钥。每次请求都会重读配置；新增或撤销客户端 token 无需重启。上游请求使用 `cli-proxy-jev.jev-list` 中单独配置的 `api_key`，不转发客户端 token。
+
+> [!NOTE]
+> `v0.1.2` 起，示例使用 `cli-proxy-jev`。新版仍接受旧的 `cpa-jev-server` 段，但同一文件只能保留一个段名。如果还要用 `v0.1.1` 或更早的版本读取同一份配置，请暂时保留旧段名。
 
 ## 独立配置
 

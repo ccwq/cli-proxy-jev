@@ -59,7 +59,14 @@ func parseConfig(data []byte) (config, error) {
 	}
 	root := document.Content[0]
 	keys := field(field(root, "access"), "api-keys")
-	server := field(root, "cpa-jev-server")
+	server := field(root, "cli-proxy-jev")
+	legacy := field(root, "cpa-jev-server")
+	if server != nil && legacy != nil {
+		return config{}, errConfig
+	}
+	if server == nil {
+		server = legacy
+	}
 	list := field(server, "jev-list")
 	port, okPort := integer(field(server, "port"))
 	route := localPath(text(field(server, "url")))
