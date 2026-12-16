@@ -148,6 +148,48 @@ func TestDecisionRoutingAndAuthorization(t *testing.T) {
 	}
 }
 
+// 给定：noul 问题使用结构化 instructions，且配置了客户端模型别名。
+// 当：普通客户端向 /v1/systemone 请求决策。
+// 那么：上游收到原有字段，仅顶层模型改写，且响应原样返回。
+func TestDecisionStructuredInstructionsForwarding(t *testing.T) {
+	const payload = `{"model":"jev-latest","state":"synthetic state","questions":{"doc":{"type":"noul","instructions":{"candidate_heading":"Index","candidate_passage":"Blue tokens","candidate_title":"Sample","question":"What is stored?"}}},"extra":9007199254740993}`
+	var calls atomic.Int32
+	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var fields map[string]json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&fields); err != nil {
+			t.Error("invalid forwarded JSON")
+			return
+		}
+		var want map[string]json.RawMessage
+		_ = json.Unmarshal([]byte(payload), &want)
+		want["model"] = json.RawMessage(`"Zev-1"`)
+		if r.URL.Path != upstreamPath || r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer primary-test" ||
+			len(fields) != len(want) {
+			t.Error("unexpected upstream request")
+		}
+		for key, value := range want {
+			if string(fields[key]) != string(value) {
+				t.Errorf("unexpected forwarded field %q", key)
+			}
+		}
+		_, _ = io.WriteString(w, answer)
+	}))
+	defer origin.Close()
+	path := filepath.Join(t.TempDir(), "synthetic.yaml")
+	fixture := strings.Replace(withoutProxy(retryFixture("0", origin.URL, "http://127.0.0.1:1")), route[1:], upstreamPath, 1)
+	writeFixture(t, path, fixture)
+	h, _, err := NewHandler(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trustFixture(h.(*handler), origin)
+	w := call(h, http.MethodPost, upstreamPath, strings.NewReader(payload), "client-a")
+	if w.Code != http.StatusOK || w.Body.String() != answer || calls.Load() != 1 {
+		t.Fatalf("status=%d calls=%d", w.Code, calls.Load())
+	}
+}
+
 // 给定：请求读取期间撤销 key，并改动端口和路径。
 // 当：该请求完成读取且服务保持运行。
 // 那么：拒绝旧 key；新端口和路径留到重启后生效。

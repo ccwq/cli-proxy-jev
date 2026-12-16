@@ -9,7 +9,7 @@ import (
 
 type question struct {
 	Type         string          `json:"type"`
-	Instructions string          `json:"instructions"`
+	Instructions json.RawMessage `json:"instructions"`
 	Criteria     json.RawMessage `json:"criteria,omitempty"`
 }
 
@@ -29,7 +29,7 @@ func readDecision(payload []byte) (map[string]json.RawMessage, string, bool) {
 		return nil, "", false
 	}
 	for _, q := range questions {
-		if strings.TrimSpace(q.Instructions) == "" {
+		if !validInstructions(q.Instructions) {
 			return nil, "", false
 		}
 		switch q.Type {
@@ -49,6 +49,24 @@ func readDecision(payload []byte) (map[string]json.RawMessage, string, bool) {
 		}
 	}
 	return fields, model, true
+}
+
+func validInstructions(raw json.RawMessage) bool {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return false
+	}
+	switch raw[0] {
+	case '"':
+		var text string
+		return json.Unmarshal(raw, &text) == nil && strings.TrimSpace(text) != ""
+	case '{':
+		// Leave interpretation of structured inputs to the upstream.
+		var fields map[string]json.RawMessage
+		return json.Unmarshal(raw, &fields) == nil && len(fields) != 0
+	default:
+		return false
+	}
 }
 
 func nullOrMissing(value json.RawMessage) bool {
